@@ -1,0 +1,38 @@
+{
+  "name": "ctrl-state",
+  "version": "0.1.0",
+  "description": "Small controller-based state management for React with automatic dispose.",
+  "keywords": [
+    "react",
+    "state",
+    "state-management",
+    "controller",
+    "locator",
+    "typescript"
+  ],
+  "author": "Szunyogh Tamás",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/szunyogh/ctrl-state.git"
+  },
+  "bugs": {
+    "url": "https://github.com/szunyogh/ctrl-state/issues"
+  },
+  "homepage": "https://github.com/szunyogh/ctrl-state#readme",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": "./src/index.ts",
+  "sideEffects": false,
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.2",
+    "react": "^19.3.1"
+  }
+}
