@@ -2,7 +2,7 @@
 
 **English** | [Magyar](README.hu.md)
 
-Small controller-based state management for React. Controllers hold state, a `Locator` creates and disposes them, and hooks subscribe to them.
+Small controller-based state management for React. Controllers hold state, a `Locator` creates and disposes them, and hooks subscribe to them. Class components are supported too, through the `ConsumerComponent` base class.
 
 ## Requirements
 
@@ -120,6 +120,78 @@ function User() {
 
 `shallowEqual` compares plain objects and arrays one level deep. `Date`, `Map`, `Set` and other instances are equal by reference only.
 
+## Class components
+
+Hooks cannot be called in class components, so the library provides a base class, `ConsumerComponent`, similar to Riverpod's `ConsumerWidget`. Implement `build()` instead of `render()`, and use `watch`, `select` and `read` inside it. Any number of controllers can be used in one component.
+
+```tsx
+import { ConsumerComponent } from "ctrl-state";
+
+class ProfilePage extends ConsumerComponent<{ id: string }> {
+  protected build() {
+    const user = this.watch(UserController);                  // whole state
+    const mode = this.select(ThemeController, (s) => s.mode); // only `mode`
+
+    return (
+      <div className={mode}>
+        <h1>{user.state.name}</h1>
+        <button onClick={() => this.read(CartController).clear()}>Clear</button>
+      </div>
+    );
+  }
+}
+```
+
+| Method | Subscribes | Re-renders on | Hook counterpart |
+|---|---|---|---|
+| `this.watch(Type)` | yes | every state change | `useController` |
+| `this.select(Type, selector, equals?)` | yes | changes of the selected slice | `useSelect` |
+| `this.read(Type)` | no | never (use for calling methods) | `useRead` |
+
+How it works:
+
+- `watch` and `select` record which controllers the latest render used. After every commit the subscriptions are synchronized with that list: new controllers get subscribed, controllers that are no longer used (e.g. behind an `if`) get unsubscribed.
+- If a controller is disposed, the component re-renders and picks up the fresh instance from the locator.
+- The selector can be an inline function, it does not need to be stable. Pass `shallowEqual` as the third argument when it returns a new object or array.
+
+Rules:
+
+- Call `watch` and `select` only inside `build()`, otherwise they throw. Unlike hooks, they may be called conditionally or in loops.
+- `read` can be called anywhere. Like `useRead`, it does not keep the controller alive (see below).
+- If you override `componentDidMount`, `componentDidUpdate` or `componentWillUnmount`, call the `super` method as well, otherwise the subscriptions break.
+- The class uses `static contextType` for the `Locator`. To read another context, use `<OtherContext.Consumer>` inside `build()`.
+- Do not override `render()`.
+
+### Using hooks from other libraries
+
+Hooks such as `useParams` or `useNavigate` (React Router) cannot be called in `build()`. Call them in a thin function component and pass the results to the class as props. `withHooks` does this for you:
+
+```tsx
+import { useNavigate, useParams } from "react-router";
+import { ConsumerComponent, withHooks } from "ctrl-state";
+
+const withRouter = withHooks(() => ({
+  params: useParams(),
+  navigate: useNavigate(),
+}));
+
+type RouterProps = {
+  params: Readonly<Record<string, string | undefined>>;
+  navigate: ReturnType<typeof useNavigate>;
+};
+
+class ProductDialogView extends ConsumerComponent<RouterProps> {
+  protected build() {
+    const { params, navigate } = this.props;
+    // ...
+  }
+}
+
+export const ProductDialog = withRouter(ProductDialogView);
+```
+
+The props returned by the hooks are removed from the props of the wrapped component, so `<ProductDialog />` can be used without passing them.
+
 ## Lifecycle and dispose
 
 A controller is disposed automatically when nobody uses it:
@@ -152,7 +224,7 @@ class ClockController extends Controller<{ now: number }> {
 
 After disposal the locator removes the instance, and the next `get` creates a fresh one. Mounted components re-render and switch to the new instance automatically.
 
-> **`useRead` does not keep a controller alive.** If a controller is only accessed through `useRead`, it is disposed after `idleGrace`. Either subscribe to it somewhere (`useController` / `useSelect`) or set `keepAlive = true`.
+> **`useRead` and `read` do not keep a controller alive.** If a controller is only accessed through `useRead` (or `this.read` in a class), it is disposed after `idleGrace`. Either subscribe to it somewhere (`useController` / `useSelect` / `watch` / `select`) or set `keepAlive = true`.
 
 Other ways to dispose:
 
@@ -241,6 +313,8 @@ testLocator.reset();
 | Export | Description |
 |---|---|
 | `useController`, `useSelect`, `useRead` | The hooks (see the table in Quick start). |
+| `ConsumerComponent` | Base class for class components: `build()`, `watch`, `select`, `read` (see Class components). |
+| `withHooks(useHooks)` | Calls hooks in a function component and passes the result to a class component as props. |
 | `LocatorProvider`, `LocatorContext`, `useLocator()` | Provide and read a non-global locator (tests, SSR). |
 | `shallowEqual(a, b)` | Shallow comparison for plain objects and arrays, for the `equals` argument of `useSelect`. |
 | `log`, `setLogging`, `isLogging` | Logging (see below). |

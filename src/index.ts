@@ -12,3 +12,5 @@ export {
     shallowEqual,
 } from "./use-controller";
 export type { StateOf } from "./use-controller";
+export { ConsumerComponent } from "./consumer";
+export { withHooks } from "./with-hooks";

@@ -2,7 +2,7 @@
 
 [English](README.md) | **Magyar**
 
-Kicsi, controller-alapú állapotkezelő React-hez. A controllerek tartják az állapotot, a `Locator` hozza létre és szünteti meg őket, a hookok pedig feliratkoznak rájuk.
+Kicsi, controller-alapú állapotkezelő React-hez. A controllerek tartják az állapotot, a `Locator` hozza létre és szünteti meg őket, a hookok pedig feliratkoznak rájuk. Class komponensek is használhatják a `ConsumerComponent` alaposztályon keresztül.
 
 ## Követelmények
 
@@ -120,6 +120,78 @@ function User() {
 
 A `shallowEqual` sima objektumokat és tömböket hasonlít össze egy szint mélységig. A `Date`, `Map`, `Set` és más példányok csak referencia szerint egyenlők.
 
+## Class komponensek
+
+Class komponensben nem hívhatók hookok, ezért a könyvtár egy alaposztályt ad, a `ConsumerComponent`-et, amely a Riverpod `ConsumerWidget`-jéhez hasonlít. A `render()` helyett a `build()` metódust implementáld, és abban használd a `watch`, `select` és `read` hívásokat. Egy komponens tetszőleges számú controllerhez csatlakozhat.
+
+```tsx
+import { ConsumerComponent } from "ctrl-state";
+
+class ProfilePage extends ConsumerComponent<{ id: string }> {
+  protected build() {
+    const user = this.watch(UserController);                  // teljes állapot
+    const mode = this.select(ThemeController, (s) => s.mode); // csak a `mode`
+
+    return (
+      <div className={mode}>
+        <h1>{user.state.name}</h1>
+        <button onClick={() => this.read(CartController).clear()}>Törlés</button>
+      </div>
+    );
+  }
+}
+```
+
+| Metódus | Feliratkozik | Mikor renderel újra | Hook megfelelője |
+|---|---|---|---|
+| `this.watch(Type)` | igen | minden állapotváltozásnál | `useController` |
+| `this.select(Type, selector, equals?)` | igen | a kiválasztott részlet változásakor | `useSelect` |
+| `this.read(Type)` | nem | soha (metódushívásra használd) | `useRead` |
+
+Működés:
+
+- A `watch` és a `select` rögzíti, hogy a legutóbbi render mely controllereket használta. Minden commit után a feliratkozások ehhez a listához igazodnak: az új controllerekre feliratkozik, a már nem használtakról (pl. egy `if` mögött) leiratkozik.
+- Ha egy controller megszűnik (dispose), a komponens újrarenderel, és a locatortól átveszi az új példányt.
+- A selector lehet inline függvény, nem kell stabilnak lennie. Ha új objektumot vagy tömböt ad vissza, add meg harmadik argumentumként a `shallowEqual`-t.
+
+Szabályok:
+
+- A `watch`-ot és a `select`-et csak a `build()`-ben hívd, különben hibát dobnak. A hookokkal ellentétben feltételesen vagy ciklusban is hívhatók.
+- A `read` bárhol hívható. A `useRead`-hez hasonlóan nem tartja életben a controllert (lásd lent).
+- Ha felülírod a `componentDidMount`, `componentDidUpdate` vagy `componentWillUnmount` metódust, hívd meg a `super` megfelelőjét is, különben megszakad a feliratkozás.
+- Az osztály a `Locator` eléréséhez a `static contextType`-ot használja. Másik context olvasásához használj `<MásikContext.Consumer>`-t a `build()`-ben.
+- A `render()`-t ne írd felül.
+
+### Más könyvtárak hookjainak használata
+
+Az olyan hookok, mint a `useParams` vagy a `useNavigate` (React Router), nem hívhatók a `build()`-ben. Hívd meg őket egy vékony függvény komponensben, és az eredményt propként add át a classnak. A `withHooks` ezt elintézi helyetted:
+
+```tsx
+import { useNavigate, useParams } from "react-router";
+import { ConsumerComponent, withHooks } from "ctrl-state";
+
+const withRouter = withHooks(() => ({
+  params: useParams(),
+  navigate: useNavigate(),
+}));
+
+type RouterProps = {
+  params: Readonly<Record<string, string | undefined>>;
+  navigate: ReturnType<typeof useNavigate>;
+};
+
+class ProductDialogView extends ConsumerComponent<RouterProps> {
+  protected build() {
+    const { params, navigate } = this.props;
+    // ...
+  }
+}
+
+export const ProductDialog = withRouter(ProductDialogView);
+```
+
+A hookok által visszaadott propok kikerülnek a becsomagolt komponens propjai közül, így a `<ProductDialog />` megadásuk nélkül használható.
+
 ## Életciklus és dispose
 
 A controller automatikusan megszűnik (dispose), ha senki nem használja:
@@ -152,7 +224,7 @@ class ClockController extends Controller<{ now: number }> {
 
 A megszűnés után a locator eltávolítja a példányt, és a következő `get` újat hoz létre. A felcsatolt komponensek újrarenderelnek, és automatikusan átállnak az új példányra.
 
-> **A `useRead` nem tartja életben a controllert.** Ha egy controllerhez csak `useRead`-del férsz hozzá, az `idleGrace` után megszűnik. Iratkozz fel rá valahol (`useController` / `useSelect`), vagy állítsd be a `keepAlive = true`-t.
+> **A `useRead` és a `read` nem tartja életben a controllert.** Ha egy controllerhez csak `useRead`-del (vagy classban `this.read`-del) férsz hozzá, az `idleGrace` után megszűnik. Iratkozz fel rá valahol (`useController` / `useSelect` / `watch` / `select`), vagy állítsd be a `keepAlive = true`-t.
 
 További módok a megszüntetésre:
 
@@ -241,6 +313,8 @@ A `locator` az alapértelmezett globális példány, a `createLocator()` pedig e
 | Export | Leírás |
 |---|---|
 | `useController`, `useSelect`, `useRead` | A hookok (lásd a táblázatot a Gyors kezdésben). |
+| `ConsumerComponent` | Alaposztály class komponensekhez: `build()`, `watch`, `select`, `read` (lásd Class komponensek). |
+| `withHooks(useHooks)` | Hookokat hív egy függvény komponensben, és az eredményt propként adja át egy class komponensnek. |
 | `LocatorProvider`, `LocatorContext`, `useLocator()` | Nem globális locator megadása és olvasása (tesztek, SSR). |
 | `shallowEqual(a, b)` | Sekély összehasonlítás sima objektumokra és tömbökre, a `useSelect` `equals` argumentumához. |
 | `log`, `setLogging`, `isLogging` | Naplózás (lásd lent). |
