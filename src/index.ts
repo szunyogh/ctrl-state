@@ -1,16 +1,15 @@
-export { Controller } from "./controller";
-export { Locator, createLocator, locator } from "./locator";
-export type { Type } from "./locator";
-export { log, setLogging, isLogging } from "./logger";
+/** Public API of ctrl-state. */
+import { createElement as reactCreateElement } from "react";
+import { resolve } from "./widget";
+
+export { StateNotifier, type StateOf } from "./notifier";
+export { StateNotifierProvider, ProviderSelect, type ProviderOptions } from "./provider";
+export { ProviderContainer, Ref } from "./container";
+export { ProviderScope, useProviderRef, type ComponentRef } from "./component-ref";
 export {
-    useController,
-    useSelect,
-    useRead,
-    useLocator,
-    LocatorProvider,
-    LocatorContext,
-    shallowEqual,
-} from "./use-controller";
-export type { StateOf } from "./use-controller";
-export { ConsumerComponent } from "./consumer";
-export { withHooks } from "./with-hooks";
+    StatelessComponent, StatefulComponent, ConsumerComponent, ConsumerStatefulComponent,
+} from "./widget";
+
+/** The compiler calls this when a `key` comes after `{...props}`. */
+export const createElement = (type: any, ...rest: any[]) =>
+    reactCreateElement(resolve(type), ...rest);
