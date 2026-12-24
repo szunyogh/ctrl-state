@@ -8,6 +8,8 @@ import {
 } from "react";
 import { useProviderRef, type ComponentRef } from "./component-ref";
 
+const COMPONENT_KIND = Symbol.for("ctrl-state.component");
+
 /**
  * Component without its own state. A new instance is created on EVERY render,
  * so fields do not survive. Props are in `this.props`.
@@ -18,6 +20,7 @@ import { useProviderRef, type ComponentRef } from "./component-ref";
  * }
  */
 export abstract class StatelessComponent<P = {}> {
+    static [COMPONENT_KIND] = "stateless";
     props!: P;
     abstract build(): ReactNode;
 }
@@ -38,25 +41,26 @@ export abstract class StatelessComponent<P = {}> {
  * }
  */
 export abstract class StatefulComponent<P = {}> {
+    static [COMPONENT_KIND] = "stateful";
     props!: P;
     /** `true` between initState and dispose. */
     mounted = false;
     /** Internal: set by the host. */
-    _rerender: () => void = () => {};
+    _rerender: () => void = () => { };
 
     /** After the first build, before the screen is painted. Start timers here. */
-    initState(): void {}
+    initState(): void { }
     /** After the first render, usually after painting (`useEffect`). */
-    postFrameCallback(): void {}
+    postFrameCallback(): void { }
     /** The parent rendered again with new props. Runs after `build`. */
-    didUpdateComponent(_oldProps: P): void {}
+    didUpdateComponent(_oldProps: P): void { }
     /** The component is removed. Stop what `initState` started. */
-    dispose(): void {}
+    dispose(): void { }
     /** Describes the UI. React hooks may be called here (same rules as in function components). */
     abstract build(): ReactNode;
 
     /** Changes fields and re-renders. Ignored when not mounted. Do not call it directly in `build`. */
-    setState(fn: () => void = () => {}): void {
+    setState(fn: () => void = () => { }): void {
         if (!this.mounted) return;
         fn();
         this._rerender();
@@ -137,11 +141,11 @@ const hosts = new WeakMap<Function, FunctionComponent<any>>();
 
 /** Internal (used by the JSX runtime): turns a component class into a React component. */
 export function resolve(type: any): any {
-    const stateful = type?.prototype instanceof StatefulComponent;
-    if (!stateful && !(type?.prototype instanceof StatelessComponent)) return type;
+    const kind = type?.[COMPONENT_KIND];
+    if (kind !== "stateful" && kind !== "stateless") return type;
     let host = hosts.get(type);
     if (!host) {
-        host = stateful ? statefulHost(type) : statelessHost(type);
+        host = kind === "stateful" ? statefulHost(type) : statelessHost(type);
         host.displayName = type.name;
         hosts.set(type, host);
     }
