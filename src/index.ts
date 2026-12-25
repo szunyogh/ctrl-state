@@ -3,7 +3,10 @@ import { createElement as reactCreateElement } from "react";
 import { resolve } from "./widget";
 
 export { StateNotifier, type StateOf } from "./notifier";
-export { StateNotifierProvider, ProviderSelect, type ProviderOptions } from "./provider";
+export {
+    Provider, StateNotifierProvider, ProviderSelect,
+    type ProviderOptions, type AnyProvider, type ValueOf,
+} from "./provider";
 export { ProviderContainer, Ref } from "./container";
 export { ProviderScope, useProviderRef, type ComponentRef } from "./component-ref";
 export {

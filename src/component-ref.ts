@@ -4,7 +4,9 @@ import {
 } from "react";
 import { ProviderContainer } from "./container";
 import type { StateNotifier, StateOf } from "./notifier";
-import { ProviderSelect, type StateNotifierProvider } from "./provider";
+import {
+    ProviderSelect, type AnyProvider, type StateNotifierProvider, type ValueOf,
+} from "./provider";
 
 const ScopeContext = createContext<ProviderContainer | null>(null);
 
@@ -44,8 +46,8 @@ function createComponentRef(container: ProviderContainer) {
     }
 
     return {
-        /** The notifier without subscribing. Use it in event handlers: `ref.read(p).increment()`. */
-        read<N extends StateNotifier<any>>(provider: StateNotifierProvider<N>): N {
+        /** The notifier or value without subscribing. Use it in event handlers: `ref.read(p).increment()`. */
+        read<P extends AnyProvider>(provider: P): ValueOf<P> {
             return container.read(provider);
         },
         /**

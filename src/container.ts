@@ -1,16 +1,34 @@
 import type { StateNotifier, StateOf } from "./notifier";
-import type { StateNotifierProvider } from "./provider";
+import { StateNotifierProvider, type AnyProvider, type Provider, type ValueOf } from "./provider";
 
 /**
- * Stores the living notifiers, one per provider.
+ * Stores the living notifiers and values, one per provider.
  * `<ProviderScope>` creates it; you normally only need it in tests.
  */
 export class ProviderContainer {
     private notifiers = new Map<StateNotifierProvider<any>, StateNotifier<any>>();
     private refs = new Map<StateNotifier<any>, Ref>();
+    private values = new Map<Provider<any>, { value: unknown; ref: Ref }>();
 
-    /** Returns the notifier of the provider, creating it on first use. */
-    read<N extends StateNotifier<any>>(provider: StateNotifierProvider<N>): N {
+    /** Returns the notifier or value of the provider, creating it on first use. */
+    read<P extends AnyProvider>(provider: P): ValueOf<P> {
+        const result = provider instanceof StateNotifierProvider
+            ? this.readNotifier(provider)
+            : this.readValue(provider as Provider<unknown>);
+        return result as ValueOf<P>;
+    }
+
+    private readValue<T>(provider: Provider<T>): T {
+        const existing = this.values.get(provider);
+        if (existing) return existing.value as T;
+
+        const ref = new Ref(this);
+        const value = provider.create(ref);
+        this.values.set(provider, { value, ref });
+        return value;
+    }
+
+    private readNotifier<N extends StateNotifier<any>>(provider: StateNotifierProvider<N>): N {
         const existing = this.notifiers.get(provider) as N | undefined;
         if (existing) return existing;
 
@@ -32,11 +50,15 @@ export class ProviderContainer {
         return notifier;
     }
 
-    /** Disposes every notifier. */
+    /** Disposes every notifier, then runs the cleanups of the plain providers. */
     dispose(): void {
-        const all = [...this.notifiers.values()];
+        // Cleared only at the end: a `read` inside a `dispose` gets the existing instance.
+        // Notifiers go first, because they may still use services while disposing.
+        this.notifiers.forEach((notifier) => this.disposeNotifier(notifier));
+        // Reverse creation order: dependents before their dependencies.
+        [...this.values.values()].reverse().forEach(({ ref }) => ref.runCleanups());
         this.notifiers.clear();
-        all.forEach((notifier) => this.disposeNotifier(notifier));
+        this.values.clear();
     }
 
     private disposeNotifier(notifier: StateNotifier<any>): void {
@@ -47,7 +69,7 @@ export class ProviderContainer {
     }
 }
 
-/** What a NOTIFIER gets as `this.ref`. (Components get a `ComponentRef`.) */
+/** What a NOTIFIER gets as `this.ref`, and a `Provider` in `create`. (Components get a `ComponentRef`.) */
 export class Ref {
     private container: ProviderContainer;
     private cleanups: (() => void)[] = [];
@@ -56,8 +78,8 @@ export class Ref {
         this.container = container;
     }
 
-    /** Another notifier, without subscribing. */
-    read<N extends StateNotifier<any>>(provider: StateNotifierProvider<N>): N {
+    /** Another notifier or value, without subscribing. */
+    read<P extends AnyProvider>(provider: P): ValueOf<P> {
         return this.container.read(provider);
     }
 
@@ -80,7 +102,7 @@ export class Ref {
         return unsubscribe;
     }
 
-    /** Runs `cleanup` when the owner notifier is disposed. */
+    /** Runs `cleanup` when the owner (notifier or `Provider` value) is disposed. */
     onDispose(cleanup: () => void): void {
         this.cleanups.push(cleanup);
     }
