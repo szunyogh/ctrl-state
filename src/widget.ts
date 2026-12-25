@@ -150,7 +150,6 @@ function scheduleDispose(dispose: () => void) {
 function StatefulBody({ component, props }: { component: StatefulComponent<any>; props: any }) {
     const [, rerender] = useReducer((n: number) => n + 1, 0);
     component._rerender = rerender;
-    component._useDependencies();
 
     if (component.props !== props) {
         const old = component.props;
